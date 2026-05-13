@@ -4,15 +4,40 @@ dynamic route parameter injection.
 Affected: next >=15.4.0 <15.5.16, >=16.0.0 <16.2.5.
 Patched:  15.5.16, 16.2.5.
 
-Per advisory: "specially crafted query parameters can alter the dynamic
-route value seen by the page while leaving the visible path unchanged".
+ROOT CAUSE (confirmed via fix commit 87080764c9 + Next source reading):
 
-The exact parameter name is not disclosed in the advisory. Public PoCs
-have not surfaced at the time of writing — known candidates include
-`__nextDefaultLocale`, `__nextDynamic`, internal `nxtP*`-prefixed params,
-or `__nextRsc`. Our active probe tries a few of these against
-likely-protected paths; if none fire we fall back to version
-fingerprinting.
+    The internal helper `normalizeQueryParams(query, routeParamKeys)` in
+    `route-module.ts` looked for query keys with the `nxtP` prefix
+    (NEXT_QUERY_PARAM_PREFIX = 'nxtP') — and the `nxtI` prefix for
+    interception markers — and unprefixed them so that for a dynamic
+    route like `/dashboard/[slug]`, a query string of
+    `?nxtPslug=secret` injected `slug=secret` into the route params seen
+    by the page handler. Middleware, meanwhile, matched on the request
+    URL pathname (`/dashboard/public`) and never saw the injection.
+
+    The pre-patch code ran `normalizeQueryParams` unconditionally; the
+    fix gates it behind `!routerServerContext?.isWrappedByNextServer`,
+    i.e. only in **standalone / minimal mode** deployments (the kind
+    you get with `output: 'standalone'` or Vercel-style infra). In
+    those modes external requests can carry the injection; in regular
+    `next start` mode the wrapper has always stripped these prefixes
+    before the route module sees them.
+
+PRACTICAL IMPLICATION: this CVE fires against deployments that:
+    - Use the standalone runtime (e.g. `output: 'standalone'`,
+      Vercel-style serverless, or required-server-files mode).
+    - Run middleware that gates by literal URL path against dynamic
+      routes whose params look up sensitive resources.
+
+It does NOT fire against a plain `next start` self-hosted setup; the
+probes still run because Vercel-hosted deployments are a real target,
+but expect a high inconclusive rate on lab-style `next start` hosts.
+The probe form is:
+
+    GET /<dynamic_route>/<safe_value>?nxtP<param>=<protected_value>
+
+Try several common dynamic param names since we don't know the target's
+route shape.
 """
 from __future__ import annotations
 
