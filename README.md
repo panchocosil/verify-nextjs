@@ -30,8 +30,7 @@ includes a verdict and confidence:
 | GHSA-267c-6grr-h53f | CVE-2026-44575 | auth_bypass | Best-effort active probe (RSC transport variants) + version fallback |
 | GHSA-26hh-7cqf-hhc6 | CVE-2026-45109 | auth_bypass | Same active probe as 267c (it's the incomplete-fix follow-up) + version fallback |
 | GHSA-492v-c6pp-mqqv | CVE-2026-44574 | auth_bypass | Best-effort param-injection active probe + version fallback |
-| GHSA-mg66-mrh9-m8jx | CVE-2026-44579 | dos | **Version only** — actively exploiting requires DoS'ing the target |
-| GHSA-vfv6-92ff-j949 | CVE-2026-44582 | cache_poisoning | **Version only** — exploit requires interacting with a shared cache layer (potentially disruptive) |
+| GHSA-36qx-fr4f-26g5 | CVE-2026-44573 | auth_bypass | Pages Router + i18n: probes locale-less `/_next/data/<buildId>/<page>.json` for SSR data leak + version fallback |
 
 ### About the active probes for the middleware-bypass CVEs
 
@@ -43,6 +42,19 @@ based on Next.js internals; they may **miss** real vulnerabilities if
 the target's middleware matcher configuration differs from the
 variants tested. When the active probe doesn't fire we fall back to
 version fingerprinting.
+
+### Why version-only modules were dropped
+
+Two earlier modules (GHSA-mg66-mrh9-m8jx / CVE-2026-44579 — Cache
+Components DoS, and GHSA-vfv6-92ff-j949 / CVE-2026-44582 — RSC cache
+poisoning) shipped as version-only checks because their only known
+active exploit is destructive (DoS) or requires interacting with a
+shared cache layer that may belong to other users. Version-only
+detection on production Next.js is too unreliable to be useful (version
+is hidden by default; buildId doesn't map to a Next version without an
+external hash database). They were removed; if you need coverage for
+those CVEs, treat them as a follow-up audit item alongside the version
+the customer reports internally.
 
 ### About version fingerprinting
 
